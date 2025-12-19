@@ -9,11 +9,24 @@ import {
 } from "react-native";
 import { Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function SoilDashboard() {
   const scaleAnim = useRef(new Animated.Value(0.85)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  
+  // ==================== DYNAMIC STATE LOGIC ====================
+  const [soilStatus, setSoilStatus] = useState({
+    moisture: 45,           // वर्तमान नमी
+    temperature: 28,        // वर्तमान तापमान
+    overallStatus: "warning", // overall status: "healthy", "warning", "danger"
+  });
+  
+  // नमी के लिए आदर्श रेंज
+  const idealMoistureRange = { min: 60, max: 80 };
+  
+  // तापमान के लिए आदर्श रेंज
+  const idealTemperatureRange = { min: 22, max: 32 };
 
   useEffect(() => {
     Animated.parallel([
@@ -30,6 +43,130 @@ export default function SoilDashboard() {
       }),
     ]).start();
   }, []);
+
+  // ==================== DYNAMIC MAIN STATUS CARD LOGIC ====================
+  const getMainStatusInfo = () => {
+    // अगर नमी या तापमान critical हो
+    if (soilStatus.moisture < 30 || soilStatus.temperature > 35 || soilStatus.temperature < 15) {
+      return {
+        headline: "⚠️ मिट्टी को ध्यान देने की जरूरत है",
+        subtext: "तुरंत जाँच करें और कार्रवाई करें",
+        color: "#F44336",
+        bgColor: "rgba(244, 67, 54, 0.1)",
+        nextAction: "तुरंत Moisture सेक्शन खोलें",
+        icon: "warning",
+      };
+    } 
+    // अगर नमी थोड़ी कम हो
+    else if (soilStatus.moisture < idealMoistureRange.min) {
+      return {
+        headline: "⚠️ मिट्टी को पानी की जरूरत है",
+        subtext: "नमी स्तर कम है, हल्की सिंचाई की सलाह",
+        color: "#FF9800",
+        bgColor: "rgba(255, 152, 0, 0.1)",
+        nextAction: "Moisture सेक्शन खोलें और पानी का समय देखें",
+        icon: "water",
+      };
+    }
+    // अगर सब ठीक हो
+    else {
+      return {
+        headline: "✅ मिट्टी की स्थिति अच्छी है",
+        subtext: "सभी पैमाने आदर्श सीमा में हैं",
+        color: "#4CAF50",
+        bgColor: "rgba(76, 175, 80, 0.1)",
+        nextAction: "रोज़ाना की तरह मॉनिटरिंग जारी रखें",
+        icon: "checkmark-circle",
+      };
+    }
+  };
+
+  // ==================== MOISTURE CARD DYNAMIC LOGIC ====================
+  const getMoistureInfo = () => {
+    if (soilStatus.moisture < 30) {
+      return {
+        value: `${soilStatus.moisture}%`,
+        status: "बहुत कम",
+        color: "#F44336",
+        reason: "मिट्टी बहुत सूखी है, फसल को नुकसान हो सकता है",
+        advice: "तुरंत सिंचाई करें",
+        idealRange: `${idealMoistureRange.min}% - ${idealMoistureRange.max}%`,
+      };
+    } else if (soilStatus.moisture < idealMoistureRange.min) {
+      return {
+        value: `${soilStatus.moisture}%`,
+        status: "थोड़ी कम",
+        color: "#FF9800",
+        reason: `आदर्श स्तर से ${idealMoistureRange.min - soilStatus.moisture}% कम है`,
+        advice: "अगले 24 घंटे में पानी दें",
+        idealRange: `${idealMoistureRange.min}% - ${idealMoistureRange.max}%`,
+      };
+    } else {
+      return {
+        value: `${soilStatus.moisture}%`,
+        status: "सही",
+        color: "#4CAF50",
+        reason: "नमी आदर्श सीमा में है",
+        advice: "पानी देने की जरूरत नहीं",
+        idealRange: `${idealMoistureRange.min}% - ${idealMoistureRange.max}%`,
+      };
+    }
+  };
+
+  // ==================== TEMPERATURE CARD DYNAMIC LOGIC ====================
+  const getTemperatureInfo = () => {
+    if (soilStatus.temperature > 35) {
+      return {
+        value: `${soilStatus.temperature}°C`,
+        status: "बहुत गर्म",
+        color: "#F44336",
+        reason: "ज्यादा तापमान से फसल को नुकसान हो सकता है",
+        advice: "छाया या पानी का छिड़काव करें",
+        idealRange: `${idealTemperatureRange.min}°C - ${idealTemperatureRange.max}°C`,
+      };
+    } else if (soilStatus.temperature < 20) {
+      return {
+        value: `${soilStatus.temperature}°C`,
+        status: "बहुत ठंडा",
+        color: "#2196F3",
+        reason: "कम तापमान में फसल की बढ़त रुक सकती है",
+        advice: "गर्मी बढ़ाने के उपाय करें",
+        idealRange: `${idealTemperatureRange.min}°C - ${idealTemperatureRange.max}°C`,
+      };
+    } else {
+      return {
+        value: `${soilStatus.temperature}°C`,
+        status: "सही",
+        color: "#4CAF50",
+        reason: "तापमान फसल के लिए सुरक्षित है",
+        advice: "कोई एक्शन जरूरी नहीं",
+        idealRange: `${idealTemperatureRange.min}°C - ${idealTemperatureRange.max}°C`,
+      };
+    }
+  };
+
+  // ==================== NEXT ACTION GUIDANCE ====================
+  const getNextAction = () => {
+    const moistureInfo = getMoistureInfo();
+    const temperatureInfo = getTemperatureInfo();
+    
+    if (moistureInfo.color === "#F44336") {
+      return "👉 नमी बहुत कम है – Moisture सेक्शन खोलें और तुरंत सिंचाई करें";
+    } else if (moistureInfo.color === "#FF9800") {
+      return "👉 नमी कम है – Moisture सेक्शन खोलें और पानी का समय प्लान करें";
+    } else if (temperatureInfo.color === "#F44336") {
+      return "👉 तापमान बहुत ज्यादा है – Temperature सेक्शन खोलें और उपाय देखें";
+    } else if (temperatureInfo.color === "#2196F3") {
+      return "👉 तापमान बहुत कम है – Temperature सेक्शन खोलें और बचाव के तरीके देखें";
+    } else {
+      return "👉 सब कुछ ठीक है – रोज़ाना मॉनिटरिंग जारी रखें";
+    }
+  };
+
+  const mainStatus = getMainStatusInfo();
+  const moistureInfo = getMoistureInfo();
+  const temperatureInfo = getTemperatureInfo();
+  const nextActionText = getNextAction();
 
   // मिट्टी स्वास्थ्य डेटा - आइकन और स्पष्ट स्टेटस के साथ
   const soilHealthData = [
@@ -58,32 +195,44 @@ export default function SoilDashboard() {
           </TouchableOpacity>
         </View>
 
-        {/* मुख्य स्टेटस कार्ड */}
+        {/* 🎯 DYNAMIC MAIN STATUS CARD */}
         <Animated.View
           style={[
             styles.mainStatusCard,
-            { transform: [{ scale: scaleAnim }], opacity: fadeAnim },
+            { 
+              transform: [{ scale: scaleAnim }], 
+              opacity: fadeAnim,
+              borderLeftColor: mainStatus.color,
+              borderLeftWidth: 6,
+              backgroundColor: mainStatus.bgColor,
+            },
           ]}
         >
-          <Image
-            source={{
-              uri: "https://images.unsplash.com/photo-1597259849173-1c3c2c7c45b5?w=800&auto=format&fit=crop",
-            }}
-            style={styles.soilImage}
-          />
-          <View style={styles.soilOverlay}>
-            <Text style={styles.soilText}>आपकी मिट्टी स्वस्थ है! 🌱</Text>
-            <Text style={styles.soilSubtext}>अगला कदम: हल्की सिंचाई करें</Text>
-            <View style={styles.overlayRating}>
-              <Ionicons name="star" size={16} color="#FFD700" />
-              <Ionicons name="star" size={16} color="#FFD700" />
-              <Ionicons name="star" size={16} color="#FFD700" />
-              <Ionicons name="star" size={16} color="#FFD700" />
-              <Ionicons name="star-half" size={16} color="#FFD700" />
-              <Text style={styles.ratingText}> 4.5/5</Text>
+          <View style={styles.statusHeader}>
+            <Ionicons name={mainStatus.icon} size={32} color={mainStatus.color} />
+            <View style={styles.statusTextContainer}>
+              <Text style={[styles.soilText, { color: mainStatus.color }]}>
+                {mainStatus.headline}
+              </Text>
+              <Text style={styles.soilSubtext}>
+                {mainStatus.subtext}
+              </Text>
             </View>
           </View>
+          
+          {/* 🎯 NEXT ACTION GUIDANCE LINE */}
+          <View style={styles.nextActionContainer}>
+            <Text style={styles.nextActionText}>
+              {mainStatus.nextAction}
+            </Text>
+          </View>
         </Animated.View>
+
+        {/* 🎯 IMPROVED NEXT ACTION SECTION */}
+        <View style={styles.guidanceCard}>
+          <Ionicons name="arrow-forward-circle" size={24} color="#1B5E20" />
+          <Text style={styles.guidanceText}>{nextActionText}</Text>
+        </View>
 
         {/* मिट्टी स्वास्थ्य संकेतक - ग्रिड व्यू में */}
         <View style={styles.section}>
@@ -129,22 +278,33 @@ export default function SoilDashboard() {
           </View>
         </View>
 
-        {/* रियल-टाइम मॉनिटरिंग */}
+        {/* 🎯 IMPROVED MONITORING SECTION */}
         <Animated.View style={[styles.section, { opacity: fadeAnim }]}>
-          <Text style={styles.sectionTitle}>लाइव मॉनिटरिंग</Text>
-          <Text style={styles.sectionSubtitle}>मिट्टी की वर्तमान स्थिति</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>लाइव मॉनिटरिंग</Text>
+          </View>
+          <Text style={styles.sectionSubtitle}>
+            सेंसर से आने वाला अनुमानित डेटा • हर कुछ समय में अपडेट होता है
+          </Text>
 
-          {/* नमी कार्ड */}
+          {/* 🎯 DYNAMIC MOISTURE CARD */}
           <Link href="/soil/moisture" asChild>
             <TouchableOpacity style={styles.monitoringCard}>
               <View style={styles.cardHeader}>
                 <View style={styles.cardTitleContainer}>
-                  <View style={[styles.cardIcon, { backgroundColor: "#1E88E5" }]}>
+                  <View style={[styles.cardIcon, { backgroundColor: moistureInfo.color }]}>
                     <Ionicons name="water" size={24} color="#FFF" />
                   </View>
-                  <View>
+                  <View style={styles.cardTextContainer}>
                     <Text style={styles.cardTitle}>मिट्टी की नमी</Text>
-                    <Text style={styles.cardSubtitle}>आखिरी अपडेट: आज सुबह</Text>
+                    <View style={styles.cardSubtitleRow}>
+                      <Text style={styles.cardSubtitle}>वर्तमान: </Text>
+                      <Text style={[styles.cardSubtitleValue, { color: moistureInfo.color }]}>
+                        {moistureInfo.value}
+                      </Text>
+                      <Text style={styles.cardSubtitle}> • आदर्श: </Text>
+                      <Text style={styles.cardSubtitleValue}>{moistureInfo.idealRange}</Text>
+                    </View>
                   </View>
                 </View>
                 <Ionicons name="chevron-forward" size={24} color="#666" />
@@ -152,29 +312,55 @@ export default function SoilDashboard() {
 
               <View style={styles.progressContainer}>
                 <View style={styles.progressLabels}>
-                  <Text style={styles.progressLabel}>कम</Text>
-                  <Text style={styles.progressValue}>45%</Text>
-                  <Text style={styles.progressLabel}>ज्यादा</Text>
+                  <Text style={styles.progressLabel}>कम (0%)</Text>
+                  <Text style={styles.progressValue}>{moistureInfo.value}</Text>
+                  <Text style={styles.progressLabel}>ज्यादा (100%)</Text>
                 </View>
                 <View style={styles.progressBarBackground}>
-                  <View style={[styles.progressBarFill, { width: "45%", backgroundColor: "#F44336" }]} />
+                  <View style={[
+                    styles.progressBarFill, 
+                    { 
+                      width: `${soilStatus.moisture}%`, 
+                      backgroundColor: moistureInfo.color 
+                    }
+                  ]} />
                 </View>
-                <Text style={[styles.adviceText, { color: "#F44336" }]}>⚠️ आज पानी देना जरूरी</Text>
+                
+                <View style={styles.adviceContainer}>
+                  <Text style={[styles.statusBadge, { backgroundColor: moistureInfo.color }]}>
+                    {moistureInfo.status}
+                  </Text>
+                  <Text style={[styles.adviceText, { color: moistureInfo.color }]}>
+                    {moistureInfo.advice}
+                  </Text>
+                </View>
+                
+                {/* 🎯 CLEAR REASON TEXT */}
+                <Text style={styles.reasonText}>
+                  {moistureInfo.reason}
+                </Text>
               </View>
             </TouchableOpacity>
           </Link>
 
-          {/* तापमान कार्ड */}
+          {/* 🎯 DYNAMIC TEMPERATURE CARD */}
           <Link href="/soil/temperature" asChild>
             <TouchableOpacity style={styles.monitoringCard}>
               <View style={styles.cardHeader}>
                 <View style={styles.cardTitleContainer}>
-                  <View style={[styles.cardIcon, { backgroundColor: "#FF6D00" }]}>
+                  <View style={[styles.cardIcon, { backgroundColor: temperatureInfo.color }]}>
                     <Ionicons name="thermometer" size={24} color="#FFF" />
                   </View>
-                  <View>
+                  <View style={styles.cardTextContainer}>
                     <Text style={styles.cardTitle}>मिट्टी तापमान</Text>
-                    <Text style={styles.cardSubtitle}>आखिरी अपडेट: 2 घंटे पहले</Text>
+                    <View style={styles.cardSubtitleRow}>
+                      <Text style={styles.cardSubtitle}>वर्तमान: </Text>
+                      <Text style={[styles.cardSubtitleValue, { color: temperatureInfo.color }]}>
+                        {temperatureInfo.value}
+                      </Text>
+                      <Text style={styles.cardSubtitle}> • आदर्श: </Text>
+                      <Text style={styles.cardSubtitleValue}>{temperatureInfo.idealRange}</Text>
+                    </View>
                   </View>
                 </View>
                 <Ionicons name="chevron-forward" size={24} color="#666" />
@@ -182,14 +368,34 @@ export default function SoilDashboard() {
 
               <View style={styles.progressContainer}>
                 <View style={styles.progressLabels}>
-                  <Text style={styles.progressLabel}>ठंडा</Text>
-                  <Text style={styles.progressValue}>28°C</Text>
-                  <Text style={styles.progressLabel}>गर्म</Text>
+                  <Text style={styles.progressLabel}>ठंडा (10°C)</Text>
+                  <Text style={styles.progressValue}>{temperatureInfo.value}</Text>
+                  <Text style={styles.progressLabel}>गर्म (40°C)</Text>
                 </View>
                 <View style={styles.progressBarBackground}>
-                  <View style={[styles.progressBarFill, { width: "70%", backgroundColor: "#4CAF50" }]} />
+                  <View style={[
+                    styles.progressBarFill, 
+                    { 
+                      // मैपिंग: 10°C-40°C को 0%-100% में
+                      width: `${((soilStatus.temperature - 10) / 30) * 100}%`, 
+                      backgroundColor: temperatureInfo.color 
+                    }
+                  ]} />
                 </View>
-                <Text style={[styles.adviceText, { color: "#4CAF50" }]}>✅ फसल के लिए आदर्श तापमान</Text>
+                
+                <View style={styles.adviceContainer}>
+                  <Text style={[styles.statusBadge, { backgroundColor: temperatureInfo.color }]}>
+                    {temperatureInfo.status}
+                  </Text>
+                  <Text style={[styles.adviceText, { color: temperatureInfo.color }]}>
+                    {temperatureInfo.advice}
+                  </Text>
+                </View>
+                
+                {/* 🎯 CLEAR REASON TEXT */}
+                <Text style={styles.reasonText}>
+                  {temperatureInfo.reason}
+                </Text>
               </View>
             </TouchableOpacity>
           </Link>
@@ -202,8 +408,10 @@ export default function SoilDashboard() {
             <Text style={styles.recommendationTitle}>आज का खास सुझाव</Text>
           </View>
           <Text style={styles.recommendationText}>
-            मिट्टी में नमी कम है, इसलिए हल्की सिंचाई करें। सुबह या शाम के समय पानी देना बेहतर रहेगा।
-            जैविक खाद (गोबर की खाद) डालने से मिट्टी की गुणवत्ता लंबे समय तक बनी रहेगी और फसल का उत्पादन बढ़ेगा।
+            {mainStatus.color === "#4CAF50" 
+              ? "आपकी मिट्टी स्वस्थ है। जैविक खाद (गोबर की खाद) डालते रहें और नियमित मॉनिटरिंग जारी रखें।"
+              : "मिट्टी में नमी कम है, इसलिए हल्की सिंचाई करें। सुबह या शाम के समय पानी देना बेहतर रहेगा। जैविक खाद डालने से मिट्टी की गुणवत्ता बनी रहेगी।"
+            }
           </Text>
           <TouchableOpacity style={styles.suggestionButton}>
             <Text style={styles.suggestionButtonText}>पूरा सुझाव पढ़ें</Text>
@@ -241,7 +449,7 @@ export default function SoilDashboard() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FDF8", // हल्का हरा-सफेद बैकग्राउंड
+    backgroundColor: "#F8FDF8",
   },
   scrollView: {
     flex: 1,
@@ -274,47 +482,65 @@ const styles = StyleSheet.create({
   helpButton: {
     padding: 5,
   },
-  // मुख्य स्टेटस कार्ड
+  // 🎯 IMPROVED MAIN STATUS CARD
   mainStatusCard: {
     margin: 20,
-    borderRadius: 20,
-    overflow: "hidden",
-    elevation: 8,
-    shadowColor: "#2E7D32",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-  },
-  soilImage: {
-    width: "100%",
-    height: 180,
-  },
-  soilOverlay: {
-    position: "absolute",
-    inset: 0,
-    justifyContent: "flex-end",
+    borderRadius: 16,
     padding: 20,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+  },
+  statusHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 15,
+  },
+  statusTextContainer: {
+    flex: 1,
+    marginLeft: 15,
   },
   soilText: {
-    color: "#FFF",
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "bold",
     marginBottom: 5,
   },
   soilSubtext: {
-    color: "#E0E0E0",
-    fontSize: 16,
+    fontSize: 14,
+    color: "#555",
+    lineHeight: 20,
   },
-  overlayRating: {
+  nextActionContainer: {
+    marginTop: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(0,0,0,0.1)",
+  },
+  nextActionText: {
+    fontSize: 14,
+    color: "#333",
+    fontWeight: "600",
+  },
+  // 🎯 GUIDANCE CARD
+  guidanceCard: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 8,
+    backgroundColor: "#E8F5E9",
+    marginHorizontal: 20,
+    marginBottom: 20,
+    padding: 14,
+    borderRadius: 12,
+    borderLeftWidth: 4,
+    borderLeftColor: "#1B5E20",
   },
-  ratingText: {
-    color: "#FFD700",
+  guidanceText: {
     fontSize: 14,
-    fontWeight: "bold",
+    color: "#1B5E20",
+    fontWeight: "600",
+    marginLeft: 10,
+    flex: 1,
   },
   // सेक्शन स्टाइल
   section: {
@@ -338,9 +564,10 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   sectionSubtitle: {
-    fontSize: 14,
+    fontSize: 13,
     color: "#666",
-    marginBottom: 15,
+    marginBottom: 20,
+    lineHeight: 18,
   },
   // मिट्टी स्वास्थ्य ग्रिड
   statsGrid: {
@@ -404,7 +631,7 @@ const styles = StyleSheet.create({
     color: "#777",
     textAlign: "center",
   },
-  // मॉनिटरिंग कार्ड
+  // 🎯 IMPROVED MONITORING CARDS
   monitoringCard: {
     backgroundColor: "#FFF",
     borderRadius: 18,
@@ -427,6 +654,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     flex: 1,
   },
+  cardTextContainer: {
+    flex: 1,
+  },
   cardIcon: {
     width: 45,
     height: 45,
@@ -439,10 +669,20 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     color: "#333",
+    marginBottom: 4,
+  },
+  cardSubtitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
   },
   cardSubtitle: {
     fontSize: 12,
     color: "#888",
+  },
+  cardSubtitleValue: {
+    fontSize: 12,
+    fontWeight: "600",
   },
   // प्रोग्रेस बार
   progressContainer: {
@@ -454,11 +694,11 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   progressLabel: {
-    fontSize: 12,
+    fontSize: 11,
     color: "#777",
   },
   progressValue: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "bold",
     color: "#333",
   },
@@ -473,10 +713,30 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: 5,
   },
+  adviceContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  statusBadge: {
+    fontSize: 12,
+    fontWeight: "bold",
+    color: "#FFF",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginRight: 10,
+  },
   adviceText: {
     fontSize: 13,
     fontWeight: "600",
-    marginTop: 5,
+    flex: 1,
+  },
+  reasonText: {
+    fontSize: 13,
+    color: "#555",
+    lineHeight: 18,
+    fontStyle: "italic",
   },
   // सुझाव कार्ड
   recommendationCard: {
