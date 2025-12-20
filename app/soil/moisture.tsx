@@ -6,67 +6,62 @@ import {
   Animated,
   Dimensions,
   TouchableOpacity,
-  Easing,
 } from "react-native";
 import { Link } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { LineChart } from "react-native-chart-kit";
 import { useEffect, useRef, useState, useMemo } from "react";
-import Svg, { Circle, Path, G, Text as SvgText } from "react-native-svg";
 
 const { width } = Dimensions.get("window");
 
-// ✅ ANIMATED COMPONENT
-const AnimatedG = Animated.createAnimatedComponent(G);
-
 // ================================================
-// ✅ LOGIC HELPERS (UNCHANGED)
+// ✅ LOGIC HELPERS
 // ================================================
-const getMoistureStatus = (moisture: number) => {
+const getMoistureStatus = (moisture) => {
   const percent = Math.min(Math.max(Number(moisture.toFixed(1)), 0), 100);
   
   if (percent < 30) {
     return {
       percent,
-      statusLabel: "सूखी",
-      color: "#F44336", // RED
+      statusLabel: "सूखी मिट्टी",
+      color: "#D32F2F", // Dark Red
+      bgColor: "#FFEBEE",
       urgency: "critical",
-      description: "मिट्टी सूखी है, तुरंत पानी दें",
+      description: "खेत प्यासा है, तुरंत पानी दें",
       motorAction: "मोटर चालू करें",
-      icon: "warning" as const,
+      icon: "alert-circle" ,
+      waterColor: "#EF5350"
     };
   } else if (percent < 70) {
     return {
       percent,
-      statusLabel: "कम",
-      color: "#FFC107", // YELLOW
+      statusLabel: "सामान्य नमी",
+      color: "#FBC02D", // Dark Yellow
+      bgColor: "#FFFDE7",
       urgency: "warning",
-      description: "नमी कम है, जल्दी सिंचाई करें",
+      description: "नमी कम हो रही है",
       motorAction: "मोटर चालू करें",
-      icon: "water" as const,
+      icon: "water",
+      waterColor: "#FFCA28"
     };
   } else {
     return {
       percent,
-      statusLabel: "ठीक",
-      color: "#4CAF50", // GREEN
+      statusLabel: "पर्याप्त नमी",
+      color: "#388E3C", // Green
+      bgColor: "#E8F5E9",
       urgency: "ok",
-      description: "नमी सही है, सिंचाई की जरूरत नहीं",
+      description: "मिट्टी गीली है, पानी न दें",
       motorAction: "मोटर बंद करें",
-      icon: "checkmark-circle" as const,
+      icon: "checkmark-circle",
+      waterColor: "#42A5F5" // Blue for plenty of water
     };
   }
 };
 
-const calculateNeedleAngle = (percent: number) => {
-  const clampedPercent = Math.min(Math.max(percent, 0), 100);
-  // -90deg (0%) se +90deg (100%)
-  return (clampedPercent / 100) * 180 - 90;
-};
-
 export default function MoistureScreen() {
   // ================================================
-  // ✅ STATE (UNCHANGED)
+  // ✅ STATE
   // ================================================
   const [cropData, setCropData] = useState({
     "गेहूं": {
@@ -103,7 +98,7 @@ export default function MoistureScreen() {
     }
   });
 
-  const [selectedCrop, setSelectedCrop] = useState<string>("गेहूं");
+  const [selectedCrop, setSelectedCrop] = useState("गेहूं");
   
   // @ts-ignore
   const currentData = cropData[selectedCrop];
@@ -119,36 +114,25 @@ export default function MoistureScreen() {
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(40)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
-  
-  // NEEDLE ANIMATION
-  const needleAngleAnim = useRef(new Animated.Value(
-    calculateNeedleAngle(currentData.currentMoisture)
-  )).current;
+  const barHeightAnim = useRef(new Animated.Value(0)).current;
 
+  // Bar Height Animation (0 to 100%)
   useEffect(() => {
-    const targetAngle = calculateNeedleAngle(currentData.currentMoisture);
-    Animated.spring(needleAngleAnim, {
-      toValue: targetAngle,
-      friction: 8,
-      tension: 40,
-      useNativeDriver: true, 
+    Animated.spring(barHeightAnim, {
+      toValue: currentData.currentMoisture,
+      friction: 7,
+      tension: 20,
+      useNativeDriver: false, // height property needs false
     }).start();
   }, [currentData.currentMoisture]);
 
-  // Interpolation for Rotation
-  const needleRotation = needleAngleAnim.interpolate({
-    inputRange: [-90, 90],
-    outputRange: ['-90deg', '90deg'],
-    extrapolate: 'clamp'
-  });
-
-  // Pulse Animation
+  // Pulse Animation for Motor Button
   useEffect(() => {
-    let loop: Animated.CompositeAnimation;
+    let loop;
     if (currentData.motorOn) {
       loop = Animated.loop(
         Animated.sequence([
-          Animated.timing(pulseAnim, { toValue: 1.1, duration: 800, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1.05, duration: 800, useNativeDriver: true }),
           Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
         ])
       );
@@ -167,12 +151,12 @@ export default function MoistureScreen() {
     ]).start();
   }, []);
 
-  // Real-time Moisture Update Loop
+  // Real-time Moisture Update Loop Simulation
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval;
     if (currentData.motorOn) {
       interval = setInterval(() => {
-        setCropData((prev: any) => {
+        setCropData((prev) => {
           const curr = prev[selectedCrop].currentMoisture;
           if (curr >= 100) return prev;
           return {
@@ -184,17 +168,17 @@ export default function MoistureScreen() {
             }
           };
         });
-      }, 2000);
+      }, 1500);
     } else {
       interval = setInterval(() => {
-        setCropData((prev: any) => {
+        setCropData((prev) => {
           const curr = prev[selectedCrop].currentMoisture;
           if (curr <= 0) return prev;
           return {
             ...prev,
             [selectedCrop]: {
               ...prev[selectedCrop],
-              currentMoisture: Number(Math.max(curr - 0.3, 0).toFixed(1)),
+              currentMoisture: Number(Math.max(curr - 0.5, 0).toFixed(1)),
               lastUpdatedTime: "अभी",
             }
           };
@@ -205,115 +189,66 @@ export default function MoistureScreen() {
   }, [currentData.motorOn, selectedCrop]);
 
   // ================================================
-  // ✅ FIXED SPEEDOMETER (NEEDLE VISIBLE NOW)
+  // ✅ NEW COMPONENT: VERTICAL TANK INDICATOR
   // ================================================
-  const MoistureSpeedometer = ({ moisture }: { moisture: number }) => {
-    const size = Math.min(width * 0.7, 280);
-    const center = size / 2;
-    const radius = center * 0.75;
-    const strokeWidth = 14;
+  const MoistureTank = ({ moisture }) => {
+    // Interpolate height percentage for animation
+    const animatedHeight = barHeightAnim.interpolate({
+      inputRange: [0, 100],
+      outputRange: ["0%", "100%"]
+    });
 
-    const arcs = [];
-    const totalArcs = 10;
-    const arcAngle = 180 / totalArcs;
-    
-    const getArcColor = (index: number) => {
-      if (index < 3) return "#F44336";
-      if (index < 7) return "#FFC107";
-      return "#4CAF50";
-    };
-
-    for (let i = 0; i < totalArcs; i++) {
-      const startAngle = -180 + (i * arcAngle);
-      const endAngle = startAngle + arcAngle - 2;
-      
-      const x1 = center + radius * Math.cos(startAngle * Math.PI / 180);
-      const y1 = center + radius * Math.sin(startAngle * Math.PI / 180);
-      const x2 = center + radius * Math.cos(endAngle * Math.PI / 180);
-      const y2 = center + radius * Math.sin(endAngle * Math.PI / 180);
-      
-      arcs.push(
-        <Path
-          key={i}
-          d={`M ${x1},${y1} A ${radius} ${radius} 0 0 1 ${x2},${y2}`}
-          fill="none"
-          stroke={getArcColor(i)}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-        />
-      );
-    }
-    
     return (
-      <View style={styles.speedometerContainer}>
-        <Svg width={size} height={size * 0.65}>
-          {arcs}
-          
-          {/* ✅ FIXED NEEDLE LOGIC:
-              1. Needle "0,0" par draw ki gayi hai.
-              2. Transform se usse "Center" par move kiya gaya hai.
-              3. Phir Rotate kiya gaya hai.
-              Isse needle hamesha center me rahegi aur dikhegi.
-          */}
-          <AnimatedG
-            style={{
-              transform: [
-                { translateX: center }, 
-                { translateY: center }, 
-                { rotate: needleRotation }
-              ]
-            }}
-          >
-            {/* Main Needle Shape */}
-            <Path
-              d={`M -4,0 L 0,-${radius - 15} L 4,0 Z`} 
-              fill="#2C3E50"
+      <View style={styles.tankContainer}>
+        {/* Left Side: The Tank/Bar */}
+        <View style={styles.gaugeWrapper}>
+          <View style={styles.gaugeTrack}>
+            {/* Markers */}
+            <View style={[styles.markerLine, { bottom: '25%' }]} />
+            <View style={[styles.markerLine, { bottom: '50%' }]} />
+            <View style={[styles.markerLine, { bottom: '75%' }]} />
+            
+            {/* Animated Water Fill */}
+            <Animated.View 
+              style={[
+                styles.gaugeFill, 
+                { 
+                  height: animatedHeight,
+                  backgroundColor: moistureStatus.waterColor 
+                }
+              ]} 
             />
-            {/* Center Pin */}
-            <Circle cx="0" cy="0" r="8" fill="#2C3E50" />
-            <Circle cx="0" cy="0" r="3" fill="#FFF" />
-          </AnimatedG>
+          </View>
           
-          <SvgText
-            x={center}
-            y={center - 20}
-            textAnchor="middle"
-            fill={moistureStatus.color}
-            fontSize="36"
-            fontWeight="bold"
-          >
-            {moistureStatus.percent}%
-          </SvgText>
-          
-          <SvgText
-            x={center}
-            y={center + 20}
-            textAnchor="middle"
-            fill={moistureStatus.color}
-            fontSize="18"
-            fontWeight="600"
-          >
-            {moistureStatus.statusLabel}
-          </SvgText>
-        </Svg>
-        
-        <Text style={[styles.cropStatusLine, { color: moistureStatus.color }]}>
-          {moistureStatus.description}
-        </Text>
-        
-        <View style={styles.zoneIndicators}>
-          <View style={styles.zoneItem}>
-            <View style={[styles.zoneDot, { backgroundColor: "#F44336" }]} />
-            <Text style={styles.zoneText}>0-30%</Text>
+          {/* Labels next to the bar */}
+          <View style={styles.gaugeLabels}>
+            <Text style={styles.gaugeLabelText}>100%</Text>
+            <Text style={styles.gaugeLabelText}>75%</Text>
+            <Text style={styles.gaugeLabelText}>50%</Text>
+            <Text style={styles.gaugeLabelText}>25%</Text>
+            <Text style={styles.gaugeLabelText}>0%</Text>
           </View>
-          <View style={styles.zoneItem}>
-            <View style={[styles.zoneDot, { backgroundColor: "#FFC107" }]} />
-            <Text style={styles.zoneText}>30-70%</Text>
-          </View>
-          <View style={styles.zoneItem}>
-            <View style={[styles.zoneDot, { backgroundColor: "#4CAF50" }]} />
-            <Text style={styles.zoneText}>70%+</Text>
-          </View>
+        </View>
+
+        {/* Right Side: Big Number & Status */}
+        <View style={styles.statusDisplay}>
+            <Text style={[styles.bigPercent, { color: moistureStatus.color }]}>
+              {moistureStatus.percent}%
+            </Text>
+            <View style={[styles.statusBadge, { backgroundColor: moistureStatus.color }]}>
+              <Text style={styles.statusBadgeText}>{moistureStatus.statusLabel}</Text>
+            </View>
+            <Text style={styles.descriptionText}>
+              {moistureStatus.description}
+            </Text>
+            
+            {/* Ideal Range Hint */}
+            <View style={styles.idealRangeBox}>
+              <Text style={styles.idealLabel}>फसल के लिए सही:</Text>
+              <Text style={styles.idealValue}>
+                 {currentData.idealRange.min}% - {currentData.idealRange.max}%
+              </Text>
+            </View>
         </View>
       </View>
     );
@@ -322,11 +257,11 @@ export default function MoistureScreen() {
   const currentAlert = useMemo(() => {
     switch(moistureStatus.urgency) {
       case "critical":
-        return { headline: "🚨 तुरंत पानी दें", explanation: "मिट्टी सूखी है (0-30%), फसल को नुकसान हो सकता है।" };
+        return { headline: "सावधान!", explanation: "मिट्टी बहुत सूखी है, फसल खराब हो सकती है।" };
       case "warning":
-        return { headline: "⚠️ जल्दी सिंचाई करें", explanation: "नमी कम हो रही है, सिंचाई की योजना बनाएं।" };
+        return { headline: "ध्यान दें", explanation: "नमी कम है, सिंचाई की व्यवस्था करें।" };
       default:
-        return { headline: "✅ सब ठीक है", explanation: "नमी पर्याप्त है, अभी सिंचाई की जरूरत नहीं।" };
+        return { headline: "सब ठीक है", explanation: "खेत में नमी एकदम सही है।" };
     }
   }, [moistureStatus.urgency]);
 
@@ -341,22 +276,21 @@ export default function MoistureScreen() {
         </Link>
         <View style={styles.headerTitleContainer}>
           <Ionicons name="water" size={28} color="#2196F3" />
-          <Text style={styles.title}>मिट्टी की नमी</Text>
+          <Text style={styles.title}>सिंचाई मीटर</Text>
         </View>
         <TouchableOpacity style={styles.helpButton}>
-          <Ionicons name="information-circle" size={26} color="#1B5E20" />
+          <Ionicons name="settings-outline" size={24} color="#1B5E20" />
         </TouchableOpacity>
       </View>
 
       {/* Crop Selector */}
       <View style={styles.cropSelector}>
-        <Text style={styles.sectionTitle}>आपकी फसलें</Text>
-        <View style={styles.cropButtonsGrid}>
+        <Text style={styles.sectionTitle}>फसल चुनें:</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cropScroll}>
           {Object.keys(cropData).map((crop) => {
             // @ts-ignore
             const data = cropData[crop];
             const isActive = selectedCrop === crop;
-            const status = getMoistureStatus(data.currentMoisture);
             
             return (
               <TouchableOpacity
@@ -364,127 +298,54 @@ export default function MoistureScreen() {
                 style={[
                   styles.cropButton,
                   isActive && { 
-                    backgroundColor: `${data.brandColor}15`, 
+                    backgroundColor: data.brandColor, 
                     borderColor: data.brandColor,
-                    borderWidth: 2
+                    elevation: 4
                   }
                 ]}
                 onPress={() => setSelectedCrop(crop)}
                 activeOpacity={0.7}
               >
-                <View style={styles.cropButtonContent}>
-                  <Text style={[
-                    styles.cropName,
-                    isActive && { color: data.brandColor, fontWeight: "bold" }
-                  ]}>
-                    {crop}
-                  </Text>
-                  
-                  <View style={[
-                    styles.moistureBadge,
-                    { backgroundColor: status.color }
-                  ]}>
-                    <Text style={styles.moistureBadgeText}>{status.percent}%</Text>
-                  </View>
-                  
-                  {data.motorOn && (
-                    <View style={styles.motorIndicator}>
-                      <Ionicons name="water" size={12} color="#2196F3" />
-                    </View>
-                  )}
-                </View>
+                <Text style={[
+                  styles.cropName,
+                  isActive ? { color: "#FFF" } : { color: "#444" }
+                ]}>
+                  {crop}
+                </Text>
+                {data.motorOn && isActive && (
+                   <View style={styles.activeDot} />
+                )}
               </TouchableOpacity>
             );
           })}
-        </View>
+        </ScrollView>
       </View>
 
-      {/* Speedometer Card */}
+      {/* MAIN INDICATOR CARD */}
       <Animated.View style={[
-        styles.speedometerCard,
+        styles.mainCard,
         { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }
       ]}>
-        <MoistureSpeedometer moisture={currentData.currentMoisture} />
-        
-        <View style={styles.moistureDetails}>
-          <View style={styles.detailRow}>
-            <Ionicons name="leaf" size={20} color="#1B5E20" />
-            <Text style={styles.detailLabel}>आदर्श:</Text>
-            <Text style={styles.detailValue}>
-              {currentData.idealRange.min}% - {currentData.idealRange.max}%
-            </Text>
-          </View>
-          
-          <View style={styles.detailRow}>
-            <Ionicons name="time" size={20} color="#666" />
-            <Text style={styles.detailLabel}>अपडेट:</Text>
-            <Text style={styles.detailValue}>{currentData.lastUpdatedTime}</Text>
-          </View>
+        <View style={styles.cardHeaderRow}>
+          <Ionicons name="stats-chart" size={20} color="#666" />
+          <Text style={styles.cardTitle}>अभी की स्थिति</Text>
         </View>
+        
+        <MoistureTank moisture={currentData.currentMoisture} />
+
       </Animated.View>
 
-      {/* Alert Card */}
+      {/* Alert Banner */}
       <Animated.View style={[
-        styles.alertCard,
-        { 
-          opacity: fadeAnim,
-          borderLeftColor: moistureStatus.color,
-          backgroundColor: `${moistureStatus.color}10`
-        }
+        styles.alertBanner,
+        { backgroundColor: moistureStatus.bgColor, borderColor: moistureStatus.color }
       ]}>
-        <View style={styles.alertContent}>
-          <View style={styles.alertIconContainer}>
-            <Ionicons name={moistureStatus.icon} size={32} color={moistureStatus.color} />
-          </View>
-          <View style={styles.alertTextContainer}>
-            <Text style={[styles.alertHeadline, { color: moistureStatus.color }]}>
-              {currentAlert.headline}
-            </Text>
-            <Text style={styles.alertExplanation}>
-              {currentAlert.explanation}
-            </Text>
-          </View>
+        <Ionicons name={moistureStatus.icon} size={28} color={moistureStatus.color} />
+        <View style={styles.alertTextContext}>
+            <Text style={[styles.alertHeadline, { color: moistureStatus.color }]}>{currentAlert.headline}</Text>
+            <Text style={styles.alertSub}>{currentAlert.explanation}</Text>
         </View>
       </Animated.View>
-
-      {/* History Graph */}
-      <View style={styles.chartCard}>
-        <View style={styles.chartHeader}>
-          <Text style={styles.chartTitle}>नमी रिकॉर्ड (पिछले घंटे)</Text>
-        </View>
-        
-        <LineChart
-          data={{
-            labels: ["1h", "45m", "30m", "15m", "Abhi"],
-            datasets: [{
-              data: [...currentData.moistureHistory, currentData.currentMoisture].slice(-5),
-              color: (opacity = 1) => moistureStatus.color,
-              strokeWidth: 2,
-            }],
-          }}
-          width={width - 48}
-          height={180}
-          chartConfig={{
-            backgroundColor: "#FFFFFF",
-            backgroundGradientFrom: "#FFFFFF",
-            backgroundGradientTo: "#FFFFFF",
-            decimalPlaces: 0,
-            color: (opacity = 1) => moistureStatus.color,
-            labelColor: () => "#666",
-            style: { borderRadius: 16 },
-            propsForDots: {
-              r: "5",
-              strokeWidth: "2",
-              stroke: "#FFF",
-            },
-          }}
-          bezier
-          style={styles.chart}
-          withInnerLines={true}
-          withOuterLines={false}
-          withVerticalLines={false}
-        />
-      </View>
 
       {/* Motor Action Button */}
       <View style={styles.actionSection}>
@@ -496,12 +357,11 @@ export default function MoistureScreen() {
             style={[
               styles.motorButton,
               { 
-                backgroundColor: currentData.motorOn ? "#F44336" : moistureStatus.color,
-                shadowColor: currentData.motorOn ? "#F44336" : moistureStatus.color
+                backgroundColor: currentData.motorOn ? "#D32F2F" : "#1976D2",
               }
             ]}
             onPress={() => {
-              setCropData((prev: any) => ({
+              setCropData((prev) => ({
                 ...prev,
                 [selectedCrop]: {
                   ...prev[selectedCrop],
@@ -513,23 +373,56 @@ export default function MoistureScreen() {
           >
             <View style={styles.motorButtonContent}>
               <Ionicons 
-                name={currentData.motorOn ? "stop-circle" : "play-circle"} 
+                name={currentData.motorOn ? "power" : "water"} 
                 size={32} 
                 color="#FFF" 
               />
-              <Text style={styles.motorButtonText}>
-                {currentData.motorOn ? "मोटर बंद करें" : moistureStatus.motorAction}
-              </Text>
+              <View>
+                <Text style={styles.motorButtonText}>
+                    {currentData.motorOn ? "मोटर बंद करें" : "सिंचाई शुरू करें"}
+                </Text>
+                <Text style={styles.motorSubText}>
+                    {currentData.motorOn ? "पानी चल रहा है..." : "टैप करके चालू करें"}
+                </Text>
+              </View>
             </View>
           </TouchableOpacity>
         </Animated.View>
-        
-        <Text style={styles.motorStatus}>
-          {currentData.motorOn 
-            ? "🚿 पानी चल रहा है... नमी बढ़ रही है"
-            : "सिंचाई स्थिति: रुका हुआ"
-          }
-        </Text>
+      </View>
+
+      {/* History Graph */}
+      <View style={styles.chartCard}>
+        <Text style={styles.chartTitle}>पिछले कुछ घंटे</Text>
+        <LineChart
+          data={{
+            labels: ["1h", "45m", "30m", "15m", "Abhi"],
+            datasets: [{
+              data: [...currentData.moistureHistory, currentData.currentMoisture].slice(-5),
+              strokeWidth: 2,
+            }],
+          }}
+          width={width - 40}
+          height={160}
+          chartConfig={{
+            backgroundColor: "#FFF",
+            backgroundGradientFrom: "#FFF",
+            backgroundGradientTo: "#FFF",
+            decimalPlaces: 0,
+            color: (opacity = 1) => moistureStatus.color,
+            labelColor: () => "#999",
+            style: { borderRadius: 16 },
+            propsForDots: {
+              r: "4",
+              strokeWidth: "2",
+              stroke: "#FFF",
+            },
+          }}
+          bezier
+          style={styles.chart}
+          withInnerLines={true}
+          withOuterLines={false}
+          withVerticalLines={false} 
+        />
       </View>
 
       <View style={styles.bottomSpace} />
@@ -538,262 +431,266 @@ export default function MoistureScreen() {
 }
 
 // ================================================
-// ✅ STYLES (EXACTLY SAME AS BEFORE)
+// ✅ STYLES
 // ================================================
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8FDF8",
+    backgroundColor: "#F5F5F5",
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 20,
-    paddingTop: 60,
-    paddingBottom: 20,
+    paddingTop: 50,
+    paddingBottom: 15,
     backgroundColor: "#FFF",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E8F5E9",
     elevation: 2,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
   },
   headerTitleContainer: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 8
   },
   title: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "700",
-    color: "#1B5E20",
-    marginLeft: 10,
+    color: "#333",
   },
   helpButton: {
     padding: 8,
-    borderRadius: 20,
-    backgroundColor: "#F0F7F0",
   },
+  // Crop Selector Styles
   cropSelector: {
-    backgroundColor: "#FFF",
-    marginHorizontal: 20,
-    marginTop: 20,
-    borderRadius: 20,
-    padding: 20,
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
+    paddingVertical: 15,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#2C3E50",
-    marginBottom: 16,
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#666",
+    marginLeft: 20,
+    marginBottom: 10,
   },
-  cropButtonsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 12,
+  cropScroll: {
+    paddingHorizontal: 20,
+    gap: 10,
   },
   cropButton: {
-    flex: 1,
-    minWidth: width * 0.4,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    borderWidth: 1.5,
-    borderColor: "#E0E0E0",
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderRadius: 25,
+    borderWidth: 1,
+    borderColor: "#DDD",
     backgroundColor: "#FFF",
-  },
-  cropButtonContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5
   },
   cropName: {
-    fontSize: 16,
-    color: "#444",
-    flex: 1,
+    fontSize: 15,
+    fontWeight: "600",
   },
-  moistureBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginLeft: 8,
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "#FFF",
   },
-  moistureBadgeText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFF",
-  },
-  motorIndicator: {
-    marginLeft: 6,
-  },
-  speedometerCard: {
+  
+  // TANK / GAUGE STYLES
+  mainCard: {
     backgroundColor: "#FFF",
     margin: 20,
-    borderRadius: 24,
-    padding: 24,
-    alignItems: "center",
-    elevation: 6,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-  },
-  speedometerContainer: {
-    alignItems: "center",
-    width: "100%",
-  },
-  cropStatusLine: {
-    fontSize: 16,
-    fontWeight: "600",
-    marginTop: 16,
-    marginBottom: 20,
-    textAlign: "center",
-  },
-  zoneIndicators: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    width: "80%",
-    marginTop: 10,
-  },
-  zoneItem: {
-    alignItems: "center",
-  },
-  zoneDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginBottom: 4,
-  },
-  zoneText: {
-    fontSize: 12,
-    color: "#666",
-  },
-  moistureDetails: {
-    width: "100%",
-    marginTop: 24,
-    paddingTop: 20,
-    borderTopWidth: 1,
-    borderTopColor: "#F0F0F0",
-  },
-  detailRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  detailLabel: {
-    fontSize: 15,
-    color: "#666",
-    marginLeft: 10,
-    marginRight: 8,
-    width: 60,
-  },
-  detailValue: {
-    fontSize: 15,
-    color: "#1B5E20",
-    fontWeight: "600",
-  },
-  alertCard: {
-    marginHorizontal: 20,
-    marginBottom: 20,
-    borderRadius: 16,
+    marginTop: 5,
+    borderRadius: 20,
     padding: 20,
-    elevation: 4,
-    borderLeftWidth: 6,
+    elevation: 3,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
   },
-  alertContent: {
-    flexDirection: "row",
-    alignItems: "flex-start",
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F0F0',
+    paddingBottom: 10
   },
-  alertIconContainer: {
-    marginRight: 16,
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#666",
   },
-  alertTextContainer: {
+  tankContainer: {
+    flexDirection: 'row',
+    height: 200, // Fixed height for the gauge area
+  },
+  gaugeWrapper: {
+    flexDirection: 'row',
+    width: "40%",
+    height: "100%",
+  },
+  gaugeTrack: {
+    width: 60,
+    height: "100%",
+    backgroundColor: "#ECEFF1", // Light grey background
+    borderRadius: 30, // Makes it a pill/capsule shape
+    overflow: 'hidden',
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: "#CFD8DC"
+  },
+  gaugeFill: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    width: '100%',
+    // Height is animated inline
+  },
+  markerLine: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: "rgba(0,0,0,0.1)",
+    zIndex: 10
+  },
+  gaugeLabels: {
+    justifyContent: 'space-between',
+    paddingVertical: 5,
+    marginLeft: 8,
+    height: "100%",
+  },
+  gaugeLabelText: {
+    fontSize: 12,
+    color: "#90A4AE",
+    fontWeight: "600"
+  },
+  
+  // STATUS DISPLAY (Right side of tank)
+  statusDisplay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingLeft: 10,
+  },
+  bigPercent: {
+    fontSize: 48,
+    fontWeight: "bold",
+    marginBottom: 5,
+  },
+  statusBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  statusBadgeText: {
+    color: "#FFF",
+    fontWeight: "700",
+    fontSize: 14,
+  },
+  descriptionText: {
+    textAlign: 'center',
+    color: "#555",
+    fontSize: 14,
+    marginBottom: 15,
+  },
+  idealRangeBox: {
+    backgroundColor: "#F5F5F5",
+    padding: 10,
+    borderRadius: 8,
+    width: '100%',
+    alignItems: 'center',
+  },
+  idealLabel: {
+    fontSize: 12,
+    color: "#777",
+  },
+  idealValue: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#333",
+  },
+
+  // ALERTS
+  alertBanner: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 12,
+    padding: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderLeftWidth: 5,
+  },
+  alertTextContext: {
+    marginLeft: 15,
     flex: 1,
   },
   alertHeadline: {
-    fontSize: 20,
-    fontWeight: "800",
-    marginBottom: 6,
+    fontWeight: 'bold',
+    fontSize: 16,
+    marginBottom: 2
   },
-  alertExplanation: {
-    fontSize: 15,
-    color: "#555",
-    lineHeight: 22,
+  alertSub: {
+    color: '#444',
+    fontSize: 13
   },
+
+  // CHART
   chartCard: {
     backgroundColor: "#FFF",
+    padding: 15,
     marginHorizontal: 20,
-    marginBottom: 20,
-    borderRadius: 20,
-    padding: 20,
-    elevation: 4,
-  },
-  chartHeader: {
+    borderRadius: 16,
+    elevation: 2,
     marginBottom: 20,
   },
   chartTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#2C3E50",
-    marginBottom: 4,
-  },
-  chartSubtitle: {
-    fontSize: 14,
+    fontSize: 15,
+    fontWeight: "600",
     color: "#666",
-    fontStyle: "italic",
+    marginBottom: 10,
+    marginLeft: 10
   },
   chart: {
-    borderRadius: 12,
+    borderRadius: 16,
+    paddingRight: 40 // fixes clipping on right
   },
+
+  // MOTOR ACTION
   actionSection: {
     marginHorizontal: 20,
-    marginBottom: 30,
-    alignItems: "center",
+    marginBottom: 20,
   },
   motorButtonContainer: {
     width: "100%",
-    marginBottom: 12,
   },
   motorButton: {
-    paddingVertical: 18,
-    paddingHorizontal: 24,
+    paddingVertical: 15,
+    paddingHorizontal: 20,
     borderRadius: 16,
-    elevation: 6,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
+    elevation: 4,
   },
   motorButtonContent: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
-  },
-  waterDropAnimation: {
-    position: "absolute",
-    left: 30,
+    gap: 15,
   },
   motorButtonText: {
     color: "#FFF",
     fontSize: 18,
-    fontWeight: "800",
+    fontWeight: "700",
   },
-  motorStatus: {
-    fontSize: 14,
-    color: "#666",
-    textAlign: "center",
-    lineHeight: 20,
+  motorSubText: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 12,
   },
   bottomSpace: {
     height: 40,
